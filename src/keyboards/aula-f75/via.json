@@ -28,18 +28,15 @@
                 ["Reactive", 4],
                 ["Rain", 5],
                 ["Twinkle", 6],
-                ["Snake", 7],
-                ["Ripple", 8],
-                ["Lake", 9],
-                ["Key Wave", 10],
-                ["Vertical Rainbow", 11],
-                ["Gaming (WASD)", 12],
-                ["Shimmer", 13],
-                ["Off", 14]
+                ["Lake", 7],
+                ["Bioluminescent Tide", 8],
+                ["Tesla Lightning", 9],
+                ["Gravity Sand", 10],
+                ["Off", 11]
               ]
             },
             {
-              "showIf": "{id_aula_led_effect} != 14",
+              "showIf": "{id_aula_led_effect} != 11",
               "label": "Brightness",
               "type": "range",
               "options": [0, 9],
@@ -50,7 +47,7 @@
               ]
             },
             {
-              "showIf": "{id_aula_led_effect} != 14",
+              "showIf": "{id_aula_led_effect} != 11",
               "label": "Effect Speed",
               "type": "range",
               "options": [0, 4],
@@ -61,7 +58,7 @@
               ]
             },
             {
-              "showIf": "{id_aula_led_effect} != 14",
+              "showIf": "{id_aula_led_effect} != 11",
               "label": "Color Mode",
               "type": "dropdown",
               "content": [
@@ -81,7 +78,7 @@
               ]
             },
             {
-              "showIf": "{id_aula_led_effect} != 14",
+              "showIf": "{id_aula_led_effect} != 11",
               "label": "Reverse Scroll Direction",
               "type": "toggle",
               "content": [
@@ -129,36 +126,6 @@
   ],
   "customKeycodes": [
     {
-      "name": "FX_NEXT",
-      "title": "Next RGB Effect",
-      "shortName": "FX+"
-    },
-    {
-      "name": "FX_PREV",
-      "title": "Previous RGB Effect",
-      "shortName": "FX-"
-    },
-    {
-      "name": "BRI_UP",
-      "title": "RGB Brightness Up",
-      "shortName": "BRI+"
-    },
-    {
-      "name": "BRI_DN",
-      "title": "RGB Brightness Down",
-      "shortName": "BRI-"
-    },
-    {
-      "name": "SPD_UP",
-      "title": "RGB Speed Up",
-      "shortName": "SPD+"
-    },
-    {
-      "name": "SPD_DN",
-      "title": "RGB Speed Down",
-      "shortName": "SPD-"
-    },
-    {
       "name": "CLR_NEXT",
       "title": "Next RGB Color (0-6 Fixed, 7 Rainbow)",
       "shortName": "CLR+"
@@ -189,16 +156,6 @@
       "shortName": "PAIR"
     },
     {
-      "name": "RF_DIAG",
-      "title": "Toggle Wireless Diagnostic Overlay (Keys 1-0)",
-      "shortName": "DIAG"
-    },
-    {
-      "name": "MACRO_TG",
-      "title": "Toggle Auto-Typing Keep-Awake Macro",
-      "shortName": "AUTO"
-    },
-    {
       "name": "BAT_SHOW",
       "title": "Show Battery Level Overlay (Keys 1-0)",
       "shortName": "BAT"
@@ -215,27 +172,17 @@
     },
     {
       "name": "OS_WIN",
-      "title": "Switch to Windows Mode",
+      "title": "Switch to Windows / Android Mode",
       "shortName": "WIN"
     },
     {
-      "name": "OS_ANDROID",
-      "title": "Switch to Android Mode",
-      "shortName": "AND"
-    },
-    {
       "name": "OS_MAC",
-      "title": "Switch to Mac Mode (Swap Alt/Gui)",
+      "title": "Switch to Mac / iOS Mode (Swap Alt/Gui)",
       "shortName": "MAC"
     },
     {
-      "name": "OS_IOS",
-      "title": "Switch to iOS Mode (Swap Alt/Gui)",
-      "shortName": "IOS"
-    },
-    {
       "name": "FACTORY_RST",
-      "title": "Factory Reset (Hold 2s)",
+      "title": "Factory Reset (Hold 3s)",
       "shortName": "RESET"
     },
     {
@@ -252,7 +199,8 @@
       "name": "IND_CHARGE",
       "title": "Toggle the charging / low battery indicator",
       "shortName": "Ind\nChg"
-    }  ],
+    }
+  ],
   "matrix": {
     "rows": 6,
     "cols": 15

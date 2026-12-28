@@ -56,6 +56,7 @@ extern void indicators_brightness_up(void);
 extern void indicators_brightness_down(void);
 extern void indicators_speed_up(void);
 extern void indicators_speed_down(void);
+extern void indicators_note_activity(void);
 
 /* QMK's RGB Matrix keycodes (QK_RGB_MATRIX_*), as Vial's Lighting keycodes. */
 #define RM_ON   0x7840u
@@ -72,11 +73,11 @@ extern void indicators_speed_down(void);
 #define RM_SPDU 0x784Bu
 #define RM_SPDD 0x784Cu
 
-#define FX_OFF_ID  14u /* AULA_FX_OFF (indicators.c) */
-#define FX_LAKE_ID 9u
+#define FX_OFF_ID     11u /* AULA_FX_OFF (indicators.c) */
+#define FX_DEFAULT_ID 9u  /* AULA_FX_TESLA */
 
 /* Lighting on / off (0 off, 1 on, 2 toggle): off remembers the effect. */
-static __xdata uint8_t rgb_saved = FX_LAKE_ID;
+static __xdata uint8_t rgb_saved = FX_DEFAULT_ID;
 
 static void rgb_power(uint8_t how)
 {
@@ -105,9 +106,11 @@ extern void indicators_toggle_rf_diag(void);
 extern void indicators_show_battery(bool held);
 #endif
 
-static __bit            win_lock;
+#ifndef ACTION_EXTRAS
+static __bit           win_lock;
+static __xdata uint8_t os_mode; /* 0=Win/Android, 1=Mac/iOS */
+#endif
 static __bit            wasd_swap;
-static __xdata uint8_t  os_mode; /* 0=Win, 1=Android, 2=Mac, 3=iOS */
 static __bit            factory_rst_held;
 static __xdata uint16_t factory_rst_start;
 
@@ -125,6 +128,8 @@ bool kb_process_record(uint16_t keycode, bool key_pressed)
 {
     uint8_t slot;
 
+    indicators_note_activity();
+
     /* As long as auto-typing has not returned to idle, it swallows EVERYTHING:
      * this is what silences the key that stops it, and what prevents releasing
      * the activation combo from stopping it immediately. */
@@ -139,32 +144,26 @@ bool kb_process_record(uint16_t keycode, bool key_pressed)
     }
 
     switch (keycode) {
-        case FX_NEXT:
         case RGB_MODE_FORWARD:
         case RM_NEXT:
             if (key_pressed) indicators_next_effect();
             return false;
-        case FX_PREV:
         case RGB_MODE_REVERSE:
         case RM_PREV:
             if (key_pressed) indicators_prev_effect();
             return false;
-        case BRI_UP:
         case RGB_VAI:
         case RM_VALU:
             if (key_pressed) indicators_brightness_up();
             return false;
-        case BRI_DN:
         case RGB_VAD:
         case RM_VALD:
             if (key_pressed) indicators_brightness_down();
             return false;
-        case SPD_UP:
         case RGB_SPI:
         case RM_SPDU:
             if (key_pressed) indicators_speed_up();
             return false;
-        case SPD_DN:
         case RGB_SPD:
         case RM_SPDD:
             if (key_pressed) indicators_speed_down();
@@ -232,17 +231,17 @@ bool kb_process_record(uint16_t keycode, bool key_pressed)
                 indicators_confirm(matrix_event_row, matrix_event_col);
             }
             return false;
-        case MACRO_TG:
 #ifndef NO_AUTOTYPE
+        case MACRO_TG:
             if (key_pressed) aula_macro_arm();
+            return false;
 #endif
-            return false;
 #ifdef RF_EUART0
-        case RF_DIAG:
 #    ifndef NO_RF_DIAG
+        case RF_DIAG:
             if (key_pressed) indicators_toggle_rf_diag();
-#    endif
             return false;
+#    endif
         case RF_PAIR:
             if (key_pressed) rf_request_pairing();
             return false;
@@ -255,11 +254,20 @@ bool kb_process_record(uint16_t keycode, bool key_pressed)
 #endif
         case WIN_LOCK:
             if (key_pressed) {
+#ifdef ACTION_EXTRAS
+                action_config.magic ^= MAGIC_NO_GUI;
+                action_hal_config_changed();
+                if (action_config.magic & MAGIC_NO_GUI) {
+                    send_keycode(KC_LGUI, false);
+                    send_keycode(KC_RGUI, false);
+                }
+#else
                 win_lock = !win_lock;
                 if (win_lock) {
                     send_keycode(KC_LGUI, false);
                     send_keycode(KC_RGUI, false);
                 }
+#endif
             }
             return false;
         case WASD_SWAP:
@@ -268,29 +276,18 @@ bool kb_process_record(uint16_t keycode, bool key_pressed)
             }
             return false;
         case OS_WIN:
-            if (key_pressed) {
-                os_mode = 0;
-                aula_status_event(AULA_STATUS_LINKED);
-                indicators_confirm(matrix_event_row, matrix_event_col);
-            }
-            return false;
-        case OS_ANDROID:
-            if (key_pressed) {
-                os_mode = 1;
-                aula_status_event(AULA_STATUS_LINKED);
-                indicators_confirm(matrix_event_row, matrix_event_col);
-            }
-            return false;
         case OS_MAC:
             if (key_pressed) {
-                os_mode = 2;
-                aula_status_event(AULA_STATUS_LINKED);
-                indicators_confirm(matrix_event_row, matrix_event_col);
-            }
-            return false;
-        case OS_IOS:
-            if (key_pressed) {
-                os_mode = 3;
+#ifdef ACTION_EXTRAS
+                if (keycode == OS_MAC) {
+                    action_config.magic |= (MAGIC_SWAP_LALT_LGUI | MAGIC_SWAP_RALT_RGUI);
+                } else {
+                    action_config.magic &= (uint16_t)~(MAGIC_SWAP_LALT_LGUI | MAGIC_SWAP_RALT_RGUI);
+                }
+                action_hal_config_changed();
+#else
+                os_mode = (keycode == OS_MAC) ? 1u : 0u;
+#endif
                 aula_status_event(AULA_STATUS_LINKED);
                 indicators_confirm(matrix_event_row, matrix_event_col);
             }
@@ -316,9 +313,11 @@ bool kb_process_record(uint16_t keycode, bool key_pressed)
             slot = 3;
             break;
         default:
+#ifndef ACTION_EXTRAS
             if (win_lock && (keycode == KC_LGUI || keycode == KC_RGUI)) {
                 return false;
             }
+#endif
             if (wasd_swap) {
                 uint16_t mapped = 0;
                 switch (keycode) {
@@ -354,7 +353,8 @@ bool kb_process_record(uint16_t keycode, bool key_pressed)
                     return false;
                 }
             }
-            if (os_mode >= 2) {
+#ifndef ACTION_EXTRAS
+            if (os_mode != 0) {
                 uint16_t mapped = 0;
                 switch (keycode) {
                     case KC_LALT:
@@ -377,6 +377,7 @@ bool kb_process_record(uint16_t keycode, bool key_pressed)
                     return false;
                 }
             }
+#endif
             return true;
     }
 
@@ -399,9 +400,11 @@ void kb_update(void)
 {
     if (factory_rst_held && (uint16_t)(timer_read() - factory_rst_start) >= 3000u) {
         factory_rst_held = 0;
-        win_lock         = 0;
-        wasd_swap        = 0;
-        os_mode          = 0;
+#ifndef ACTION_EXTRAS
+        win_lock = 0;
+        os_mode  = 0;
+#endif
+        wasd_swap = 0;
 #ifdef RF_EUART0
         kb_set_layout_options(0);
 #endif

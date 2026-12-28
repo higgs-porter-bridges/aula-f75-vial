@@ -86,17 +86,14 @@ static const __code uint8_t led_speeds[] = {1, 2, 4, 8, 16};
  * and intensity, and intensity decays from frame to frame. It is the F75's
  * signature effect, and the only one that needs to know WHICH key was pressed.
  */
-#define AULA_FX_REACTIVE ((uint8_t)(FX_COUNT + 0))  /*  4  0x64F1 */
-#define AULA_FX_RAIN     ((uint8_t)(FX_COUNT + 1))  /*  5  0x9B2B */
-#define AULA_FX_TWINKLE  ((uint8_t)(FX_COUNT + 2))  /*  6  0xAC1C -> 0x4EA9 */
-#define AULA_FX_SNAKE    ((uint8_t)(FX_COUNT + 3))  /*  7  0x8DDF */
-#define AULA_FX_RIPPLE   ((uint8_t)(FX_COUNT + 4))  /*  8  0x746A / 0x1D8D */
-#define AULA_FX_LAKE     ((uint8_t)(FX_COUNT + 5))  /*  9  ORIGINAL, no factory equivalent */
-#define AULA_FX_KEYWAVE  ((uint8_t)(FX_COUNT + 6))  /* 10  0x82A5 */
-#define AULA_FX_VRAINBOW ((uint8_t)(FX_COUNT + 7))  /* 11  0x9659 */
-#define AULA_FX_GAMING   ((uint8_t)(FX_COUNT + 8))  /* 12  0x1DAB -> 0x95A4 */
-#define AULA_FX_SHIMMER  ((uint8_t)(FX_COUNT + 9))  /* 13  0x60C9, factory effect 6 */
-#define AULA_FX_OFF      ((uint8_t)(FX_COUNT + 10)) /* 14 */
+#define AULA_FX_REACTIVE ((uint8_t)(FX_COUNT + 0)) /* 4  0x64F1 */
+#define AULA_FX_RAIN     ((uint8_t)(FX_COUNT + 1)) /* 5  0x9B2B */
+#define AULA_FX_TWINKLE  ((uint8_t)(FX_COUNT + 2)) /* 6  0xAC1C -> 0x4EA9 */
+#define AULA_FX_LAKE     ((uint8_t)(FX_COUNT + 3)) /* 7  ORIGINAL, no factory equivalent */
+#define AULA_FX_TIDE     ((uint8_t)(FX_COUNT + 4)) /* 8  ORIGINAL, Bioluminescent Tide ("Sea Sparkle") */
+#define AULA_FX_TESLA    ((uint8_t)(FX_COUNT + 5)) /* 9  ORIGINAL, Tesla Coil / Lightning Arc */
+#define AULA_FX_SAND     ((uint8_t)(FX_COUNT + 6)) /* 10 ORIGINAL, Gravity Sand (with Avalanche Clear) */
+#define AULA_FX_OFF      ((uint8_t)(FX_COUNT + 7)) /* 11 */
 
 /*
  * The first five in this list (REACTIVE through RIPPLE) share the SAME
@@ -200,11 +197,6 @@ static uint8_t regen_col;
  * above replaces at a third of the cost.
  */
 static __xdata uint8_t rain_row[LED_COLS]; /* 0-5, or 0xFF when the column is idle */
-static uint8_t         snake_col;
-static uint8_t         snake_row;
-static uint8_t         snake_right; /* current horizontal direction */
-static uint8_t         snake_down;  /* current vertical direction */
-static uint8_t         ripple_ring;
 /*
  * THE LAKE -- a wave radiating from the pressed key.
  *
@@ -238,8 +230,199 @@ static __xdata uint8_t drop_row[LAKE_DROPS];
 static __xdata uint8_t drop_age[LAKE_DROPS]; /* 0 = free slot */
 static __xdata uint8_t drop_hue[LAKE_DROPS];
 
+static __xdata uint8_t tesla_last_col = 0xFFu;
+static __xdata uint8_t tesla_last_row;
+static __xdata uint8_t sand_avalanche; /* non-zero while avalanche cascade clears the board */
+
 static uint8_t fx_ms_acc;       /* milliseconds accumulated since the last frame */
 static __bit   spark_decay_due; /* elapsed frame authorizes decay */
+
+/* Softly raises a key's intensity without clobbering a brighter existing glow. */
+static void spark_boost(uint8_t col, uint8_t row, uint8_t level)
+{
+    if (col >= LED_COLS || row >= LED_ROWS) {
+        return;
+    }
+    if (aula_fx_key_id(col, row) == AULA_FX_NO_KEY) {
+        return;
+    }
+    if (spark_val[col][row] < level) {
+        spark_val[col][row] = level;
+    }
+}
+
+/* Bioluminescent Tide: struck key flashes bright cyan-white and disturbs
+ * nearby plankton (immediate orthogonal + diagonal neighbors). */
+static void tide_splash(uint8_t col, uint8_t row)
+{
+    spark_boost(col, row, 255u);
+    if (col > 0u) {
+        spark_boost((uint8_t)(col - 1u), row, 185u);
+        if (row > 0u) spark_boost((uint8_t)(col - 1u), (uint8_t)(row - 1u), 115u);
+        if (row + 1u < LED_ROWS) spark_boost((uint8_t)(col - 1u), (uint8_t)(row + 1u), 115u);
+    }
+    if (col + 1u < LED_COLS) {
+        spark_boost((uint8_t)(col + 1u), row, 185u);
+        if (row > 0u) spark_boost((uint8_t)(col + 1u), (uint8_t)(row - 1u), 115u);
+        if (row + 1u < LED_ROWS) spark_boost((uint8_t)(col + 1u), (uint8_t)(row + 1u), 115u);
+    }
+    if (row > 0u) spark_boost(col, (uint8_t)(row - 1u), 185u);
+    if (row + 1u < LED_ROWS) spark_boost(col, (uint8_t)(row + 1u), 185u);
+}
+
+/* Tesla Coil: arcs a jagged electric bolt from the previous struck key to
+ * (col, row) along a jittered Bresenham path, with occasional micro-forks. */
+static void tesla_strike(uint8_t col, uint8_t row)
+{
+    spark_boost(col, row, 255u);
+    if (tesla_last_col < LED_COLS && (tesla_last_col != col || tesla_last_row != row)) {
+        int8_t       c   = (int8_t)tesla_last_col;
+        int8_t       r   = (int8_t)tesla_last_row;
+        const int8_t sc  = (c < (int8_t)col) ? 1 : -1;
+        const int8_t sr  = (r < (int8_t)row) ? 1 : -1;
+        const int8_t dc  = (c < (int8_t)col) ? (int8_t)(col - tesla_last_col) : (int8_t)(tesla_last_col - col);
+        const int8_t dr  = (r < (int8_t)row) ? (int8_t)(row - tesla_last_row) : (int8_t)(tesla_last_row - row);
+        int8_t       err = (int8_t)(dc - dr);
+
+        spark_boost(tesla_last_col, tesla_last_row, 210u);
+        for (uint8_t guard = 0; guard < 24u && (c != (int8_t)col || r != (int8_t)row); guard++) {
+            const int8_t e2 = (int8_t)(err << 1);
+            if (e2 > -dr) {
+                err = (int8_t)(err - dr);
+                c   = (int8_t)(c + sc);
+            }
+            if (e2 < dc) {
+                err = (int8_t)(err + dc);
+                r   = (int8_t)(r + sr);
+            }
+            uint8_t jc = (uint8_t)c;
+            uint8_t jr = (uint8_t)r;
+            if (c != (int8_t)col || r != (int8_t)row) {
+                const uint8_t rnd = aula_fx_rand();
+                if ((rnd & 0x03u) == 0u && jr > 0u) {
+                    jr--;
+                } else if ((rnd & 0x03u) == 1u && jr + 1u < LED_ROWS) {
+                    jr++;
+                }
+                if ((rnd & 0x0Cu) == 0u && jc + 1u < LED_COLS) {
+                    spark_boost((uint8_t)(jc + 1u), jr, 130u);
+                }
+            }
+            spark_boost(jc, jr, 245u);
+        }
+    }
+    tesla_last_col = col;
+    tesla_last_row = row;
+}
+
+/* Gravity Sand: valid backlit key slot (excludes keyless holes & (0,14) LEDs). */
+static bool sand_valid(uint8_t col, uint8_t row)
+{
+    if (col >= LED_COLS || row >= LED_ROWS) {
+        return false;
+    }
+    if (row == 0u && col == 14u) {
+        return false;
+    }
+    return aula_fx_key_id(col, row) != AULA_FX_NO_KEY;
+}
+
+/* Drops a colored grain at (col, row); if already full to the top, triggers
+ * an avalanche clear. */
+static void sand_drop(uint8_t col, uint8_t row)
+{
+    if (sand_avalanche != 0u || col >= LED_COLS || row >= LED_ROWS) {
+        return;
+    }
+    if (sand_valid(col, row) && spark_val[col][row] == 0u) {
+        spark_hue[col][row] = fx_phase192;
+        spark_val[col][row] = 255u;
+        return;
+    }
+    for (uint8_t r = 0; r < LED_ROWS; r++) {
+        if (sand_valid(col, r) && spark_val[col][r] == 0u) {
+            spark_hue[col][r] = fx_phase192;
+            spark_val[col][r] = 255u;
+            return;
+        }
+    }
+    sand_avalanche = 1u; /* column topped out: avalanche! */
+}
+
+static void sand_move(uint8_t c0, uint8_t r0, uint8_t c1, uint8_t r1)
+{
+    spark_hue[c1][r1] = spark_hue[c0][r0];
+    spark_val[c1][r1] = 255u;
+    spark_val[c0][r0] = 0u;
+}
+
+/* Gravity step: grains fall straight down or slide diagonally into dunes;
+ * once >= 3 columns pile up to the top (or Fn+RShift shakes), an avalanche
+ * cascades every row off the bottom to reset the board cleanly. */
+static void sand_step(void)
+{
+    if (sand_avalanche != 0u) {
+        bool any = false;
+        for (uint8_t col = 0; col < LED_COLS; col++) {
+            for (uint8_t row = LED_ROWS - 1u; row > 0u; row--) {
+                const uint8_t v = spark_val[col][row - 1u];
+                if (v != 0u && sand_valid(col, row)) {
+                    spark_hue[col][row] = spark_hue[col][row - 1u];
+                    spark_val[col][row] = 255u;
+                    any                 = true;
+                } else {
+                    spark_val[col][row] = 0u;
+                }
+            }
+            spark_val[col][0] = 0u;
+        }
+        if (!any) {
+            sand_avalanche = 0u;
+        }
+        return;
+    }
+
+    const bool left_first = (led_phase & 1u) != 0u;
+    for (uint8_t r = LED_ROWS - 1u; r > 0u; r--) {
+        const uint8_t row = (uint8_t)(r - 1u);
+        for (uint8_t col = 0; col < LED_COLS; col++) {
+            if (spark_val[col][row] == 0u) {
+                continue;
+            }
+            if (sand_valid(col, r) && spark_val[col][r] == 0u) {
+                sand_move(col, row, col, r);
+                continue;
+            }
+            const uint8_t c_a = left_first ? (uint8_t)(col - 1u) : (uint8_t)(col + 1u);
+            const uint8_t c_b = left_first ? (uint8_t)(col + 1u) : (uint8_t)(col - 1u);
+            if (c_a < LED_COLS && sand_valid(c_a, r) && spark_val[c_a][r] == 0u) {
+                sand_move(col, row, c_a, r);
+            } else if (c_b < LED_COLS && sand_valid(c_b, r) && spark_val[c_b][r] == 0u) {
+                sand_move(col, row, c_b, r);
+            } else {
+                spark_val[col][row] = 185u; /* settled grain */
+            }
+        }
+    }
+    /* Bottom-row grains settle too. */
+    for (uint8_t col = 0; col < LED_COLS; col++) {
+        if (spark_val[col][LED_ROWS - 1u] != 0u) {
+            spark_val[col][LED_ROWS - 1u] = 185u;
+        }
+    }
+
+    /* Auto-avalanche when 3 or more columns reach their top row. */
+    uint8_t full_cols = 0u;
+    for (uint8_t col = 0; col < LED_COLS; col++) {
+        const uint8_t top = sand_valid(col, 0u) ? 0u : 1u;
+        if (spark_val[col][top] != 0u) {
+            full_cols++;
+        }
+    }
+    if (full_cols >= 3u) {
+        sand_avalanche = 1u;
+    }
+}
 
 /* Lights a key at full brightness, if the grid has a key at that position. */
 static void spark_seed(uint8_t col, uint8_t row, uint8_t hue)
@@ -300,82 +483,7 @@ static void twinkle_step(void)
 }
 
 /*
- * Snake -- transcribed from 0x8DDF.
- *
- * The dot advances horizontally; upon reaching the edge it reverses direction
- * AND steps down (or up) one row; upon reaching the top or bottom it also
- * reverses its vertical direction. The factory firmware keeps the four
- * variables at XRAM 0x0ECA-0x0ECD.
- */
-static void snake_step(void)
-{
-    spark_seed(snake_col, snake_row, fx_phase192);
-
-    if (snake_right) {
-        if (snake_col + 1u < LED_COLS) {
-            snake_col++;
-            return;
-        }
-        snake_right = 0;
-    } else {
-        if (snake_col != 0) {
-            snake_col--;
-            return;
-        }
-        snake_right = 1;
-    }
-
-    if (snake_down) {
-        if (snake_row + 1u < LED_ROWS) {
-            snake_row++;
-        } else {
-            snake_down = 0;
-        }
-    } else {
-        if (snake_row != 0) {
-            snake_row--;
-        } else {
-            snake_down = 1;
-        }
-    }
-}
-
-/*
- * Concentric ripple -- rings from CODE 0x2959, one per frame, with hue
- * advancing by 13 steps per ring as documented in the notes on 0x746A.
- *
- * Identifiers equal `col * 8 + row`; those referring to a column beyond the
- * fifteenth come from a wider model and are discarded by `spark_seed`.
- */
-static void ripple_step(void)
-{
-    uint8_t slot;
-
-    for (slot = 0; slot < AULA_FX_RING_SLOTS; slot++) {
-        const uint8_t id = aula_fx_ring(ripple_ring, slot);
-
-        /*
-         * `0xFF` marks an empty slot in the ring -- but the factory table also
-         * contains keys that THIS keyboard does not have: eight identifiers in
-         * columns 15 and 16 (`0x7A`-`0x7D`, `0x80`-`0x85`), belonging to the
-         * twenty-one-column model from the same family. `spark_seed()` filters
-         * them out via its column bound; this is intentional, not an accident.
-         */
-        if (id == AULA_FX_NO_KEY) {
-            continue;
-        }
-        spark_seed((uint8_t)(id >> 3), (uint8_t)(id & 7u), (uint8_t)(fx_phase192 + (uint8_t)(ripple_ring * 13u)));
-    }
-    if (++ripple_ring >= AULA_FX_RINGS) {
-        ripple_ring = 0;
-    }
-}
-
-/*
- * Called ONCE per animation frame, when the regeneration cursor wraps -- and
- * not from `led_regen_one()`, which visits each column six times per frame.
- * Seeding there would make rain and snake run six times too fast, with no
- * warning in the build log.
+ * Called ONCE per animation frame, when the regeneration cursor wraps.
  */
 /* Weighted distance from a cell to an origin: rows count double. */
 static uint8_t lake_dist(uint8_t col, uint8_t row, uint8_t c0, uint8_t r0)
@@ -421,15 +529,12 @@ static void fx_reset(void)
     for (col = 0; col < LED_COLS; col++) {
         rain_row[col] = 0xff;
     }
-    snake_col   = 0;
-    snake_row   = 0;
-    snake_right = 1;
-    snake_down  = 1;
-    ripple_ring = 0;
-    fx_ms_acc   = 0;
+    fx_ms_acc = 0;
     for (col = 0; col < LAKE_DROPS; col++) {
         drop_age[col] = 0;
     }
+    tesla_last_col  = 0xFFu;
+    sand_avalanche  = 0u;
     spark_decay_due = 0;
 
     /*
@@ -489,13 +594,10 @@ static const __code uint8_t fx_period_ms[AULA_FX_OFF][LED_SPEED_LEVELS] = {
     {32, 24, 18, 16, 6},    /* REACTIVE      -- CODE 0x301B                 */
     {120, 100, 80, 50, 20}, /* RAIN          -- CODE 0x2FE9                 */
     {20, 15, 10, 5, 1},     /* TWINKLE       -- CODE 0x3002, choice         */
-    {120, 90, 70, 45, 1},   /* SNAKE         -- CODE 0x3011                 */
-    {50, 40, 30, 20, 8},    /* RIPPLE        -- CODE 0x302F                 */
     {50, 40, 30, 20, 8},    /* LAKE          -- original: ripple table      */
-    {32, 24, 16, 8, 1},     /* KEYWAVE       -- CODE 0x3025                 */
-    {46, 36, 26, 16, 6},    /* VRAINBOW      -- CODE 0x302A                 */
-    {45, 35, 25, 15, 6},    /* GAMING        -- static image, choice        */
-    {20, 15, 10, 5, 1},     /* SHIMMER       -- CODE 0x3002                 */
+    {55, 44, 34, 22, 10},   /* TIDE          -- gentle rolling ocean swells */
+    {38, 30, 22, 14, 6},    /* TESLA         -- crisp crackling arc decay   */
+    {110, 85, 65, 45, 25},  /* SAND          -- gravity fall & avalanche    */
 };
 
 /*
@@ -570,12 +672,6 @@ static bool fx_frame_advance(void)
         case AULA_FX_TWINKLE:
             twinkle_step();
             break;
-        case AULA_FX_SNAKE:
-            snake_step();
-            break;
-        case AULA_FX_RIPPLE:
-            ripple_step();
-            break;
         case AULA_FX_LAKE: {
             uint8_t i;
 
@@ -586,6 +682,9 @@ static bool fx_frame_advance(void)
             }
             break;
         }
+        case AULA_FX_SAND:
+            sand_step();
+            break;
         default:
             break;
     }
@@ -1020,9 +1119,88 @@ void                     indicators_direct_clear(void);
 #endif
 #ifdef RF_EUART0
 static __xdata uint8_t pair_blink_cnt;
-static __xdata uint8_t prev_link_fx = 0xFF;
-static __xdata uint8_t flourish_step; /* 0 = idle, 1..30 = mode-switch wipe */
 #endif
+
+/*
+ * NixOS Floating Lambdas screensaver:
+ * Triggers after 60 s (~1,583 full sweeps of ~37.9 ms) with no key/knob input
+ * while effects are enabled (`effect_lit()`). Two large 5x6 NixOS lambda glyphs
+ * (Ice Blue #7EBAE4 and Royal Blue #5277C3) glide smoothly left-to-right across
+ * rows 0..4 with 8-step sub-pixel anti-aliasing and a ~1.9 s fade-in.
+ */
+#define SS_IDLE_SWEEPS 1583u /* 60.0 s at ~37.9 ms/sweep */
+#define SS_LOOP_COLS   22u   /* virtual width (-6..+15): 2 lambdas spaced 11 cols apart */
+#define SS_STEP_SWEEPS 3u    /* ~114 ms per 1/8-col substep (~0.91 s/col) */
+
+/* 5-row x 6-col NixOS lambda bitmap (bit 0 = leftmost col, rows 0..4):
+ *   r0: ##....  (0x03)
+ *   r1: ..#...  (0x04)
+ *   r2: ..#...  (0x04)
+ *   r3: .#.#..  (0x0A)
+ *   r4: #...##  (0x31)
+ */
+static const __code uint8_t ss_lambda[5] = {0x03u, 0x04u, 0x04u, 0x0Au, 0x31u};
+
+static __xdata uint16_t ss_idle_sweeps;
+static __xdata uint8_t  ss_fade;
+static __xdata uint8_t  ss_tick;
+static __xdata uint8_t  ss_x;
+static __xdata uint8_t  ss_sub;
+
+void indicators_note_activity(void)
+{
+    ss_idle_sweeps = 0u;
+    ss_fade        = 0u;
+}
+
+static void ss_paint(uint8_t gain)
+{
+    if (regen_row >= 5u) {
+        aula_rgb_set(regen_row, regen_col, 0, 0, 0);
+        return;
+    }
+
+    const int8_t  scol = (int8_t)aula_fx_render_col(regen_col, regen_row);
+    const uint8_t mask = ss_lambda[regen_row];
+    uint8_t       cov  = 0u;
+    bool          alt  = false;
+
+    for (uint8_t i = 0u; i < 2u; i++) {
+        uint8_t lx = ss_x;
+        if (i != 0u) {
+            lx = (uint8_t)(lx + 11u);
+            if (lx >= SS_LOOP_COLS) {
+                lx = (uint8_t)(lx - SS_LOOP_COLS);
+            }
+        }
+        const int8_t dc = (int8_t)(scol - ((int8_t)lx - 6));
+        uint8_t      c  = 0u;
+        if (dc >= 0 && dc < 6 && (mask & (uint8_t)(1u << dc))) {
+            c = (uint8_t)(8u - ss_sub);
+        }
+        if (dc >= 1 && dc < 7 && (mask & (uint8_t)(1u << (dc - 1)))) {
+            c = (uint8_t)(c + ss_sub);
+        }
+        if (c > cov) {
+            cov = c;
+            alt = (i != 0u);
+        }
+    }
+
+    if (cov == 0u) {
+        aula_rgb_set(regen_row, regen_col, 0, 0, 0);
+        return;
+    }
+
+    uint8_t k = (cov >= 8u) ? ss_fade : (uint8_t)(((uint16_t)ss_fade * cov) >> 3);
+    k         = led_scale(k, gain);
+
+    /* NixOS signature blues: Ice Blue (#7EBAE4) & Royal Blue (#5277C3). */
+    const uint8_t r = alt ? 42u : 72u;
+    const uint8_t g = alt ? 96u : 196u;
+
+    aula_rgb_set(regen_row, regen_col, led_scale(r, k), led_scale(g, k), k);
+}
 
 static bool effect_lit(void)
 {
@@ -1089,20 +1267,6 @@ static void led_regen_one(void)
         aula_rgb_set(regen_row, regen_col, on ? 255u : 0u, on ? 255u : 0u, on ? 255u : 0u);
         goto advance;
     }
-    if (flourish_step != 0) {
-        const uint8_t head = (uint8_t)((flourish_step - 1u) >> 1);
-        if (regen_col == head || (head > 0 && regen_col == (uint8_t)(head - 1u))) {
-            /* The wipe takes the colour of the transport just selected:
-             * wired red, 2.4 GHz green, Bluetooth blue. (`prev_link_fx`
-             * already holds the new link; the old code asked the effect
-             * palette for a "mode" of col*16 + row*8, which is >= 7 for all
-             * but a few cells and so always fell back to red.) */
-            aula_rgb_set(regen_row, regen_col, (prev_link_fx == RF_LINK_WIRED) ? 255u : 0u, (prev_link_fx == RF_LINK_24G) ? 255u : 0u, (prev_link_fx == RF_LINK_BT) ? 255u : 0u);
-        } else {
-            aula_rgb_set(regen_row, regen_col, 0, 0, 0);
-        }
-        goto advance;
-    }
 #endif
 
 #ifndef NO_AUTOTYPE
@@ -1144,6 +1308,8 @@ static void led_regen_one(void)
          * pass index 15 to `led_effect_index()`, whose enum stops at 3.
          */
         aula_rgb_set(regen_row, regen_col, 0, 0, 0);
+    } else if (ss_idle_sweeps >= SS_IDLE_SWEEPS) {
+        ss_paint(gain);
     } else if (user_settings.led_effect >= AULA_FX_REACTIVE && user_settings.led_effect <= AULA_FX_LAKE) {
         /*
          * Wavefront check for the lake effect: is this cell at the exact
@@ -1185,86 +1351,61 @@ static void led_regen_one(void)
                 spark_val[regen_col][regen_row] = (val > decay) ? (uint8_t)(val - decay) : 0;
             }
         }
-    } else if (user_settings.led_effect == AULA_FX_VRAINBOW) {
-        /*
-         * Scrolling vertical rainbow -- transcribed from 0x9659: hue advances
-         * by 25 steps PER ROW, modulo 192, and its base scrolls from frame to
-         * frame. Six rows x 25 cover 150 of the 192 entries, spanning nearly a
-         * full rainbow from top to bottom of the keyboard.
-         */
-        const uint8_t hue = (uint8_t)((fx_phase192 + (uint8_t)(regen_row * 25u)) % AULA_RGB_WHEEL_SIZE);
+    } else if (user_settings.led_effect == AULA_FX_TIDE) {
+        /* Bioluminescent Tide: deep midnight-ocean swell gliding left-to-right
+         * with cyan-white plankton sparkles blooming around pressed keys. */
+        const uint8_t scol = aula_fx_render_col(regen_col, regen_row);
+        const uint8_t wave = (uint8_t)((uint8_t)(scol * 14u) + (uint8_t)(regen_row * 9u) + led_phase);
+        const uint8_t tri  = (wave < 128u) ? (uint8_t)(wave << 1) : (uint8_t)((uint8_t)(255u - wave) << 1);
+        const uint8_t val  = spark_val[regen_col][regen_row];
+        uint8_t       r    = (val > 140u) ? (uint8_t)(((uint16_t)(val - 140u) * 2u > 220u) ? 220u : (uint16_t)(val - 140u) * 2u) : 0u;
+        uint16_t      g16  = (uint16_t)(12u + (uint8_t)(tri >> 2)) + val;
+        uint16_t      b16  = (uint16_t)(48u + (uint8_t)(tri >> 1)) + (uint8_t)(val >> 1) + (uint8_t)(val >> 2);
+        const uint8_t g    = (g16 > 255u) ? 255u : (uint8_t)g16;
+        const uint8_t b    = (b16 > 255u) ? 255u : (uint8_t)b16;
 
-        fx_color(hue, rgb);
-        aula_rgb_set(regen_row, regen_col, led_scale(rgb[0], gain), led_scale(rgb[1], gain), led_scale(rgb[2], gain));
-    } else if (user_settings.led_effect == AULA_FX_KEYWAVE) {
-        /*
-         * Wave over the 128-entry palette -- 0x82A5, now fully transcribed:
-         * the palette, the one-step-per-frame-per-key advance (0xEDA2), AND
-         * the per-key phase field.
-         *
-         * The phase field was previously noted as our own invention for lack
-         * of finding its writer. There is no runtime writer: it is a CONSTANT
-         * array that the C initializer places at XDATA 0x0E49 and that 0xACA3
-         * transposes into plane 0x0017. `aula_fx_keywave()` carries it as-is.
-         *
-         * Each key starts at its initial phase and advances by one step per
-         * frame, which reduces to `key_phase + frame_counter`. No per-key
-         * state needed: the function is pure.
-         */
-        const uint8_t idx = (uint8_t)(aula_fx_keywave(regen_col, regen_row) + led_phase);
-
-        if (user_settings.ul_effect == AULA_FX_COLOR_WHEEL) {
-            aula_fx_palette(idx, rgb); /* the second factory wheel, 128 hues */
-        } else {
-            aula_fx_color(user_settings.ul_effect, rgb);
+        aula_rgb_set(regen_row, regen_col, led_scale(r, gain), led_scale(g, gain), led_scale(b, gain));
+        if (spark_decay_due && val != 0u) {
+            const uint8_t decay             = spark_decay_react[user_settings.led_speed];
+            spark_val[regen_col][regen_row] = (val > decay) ? (uint8_t)(val - decay) : 0u;
         }
-        aula_rgb_set(regen_row, regen_col, led_scale(rgb[0], gain), led_scale(rgb[1], gain), led_scale(rgb[2], gain));
-    } else if (user_settings.led_effect == AULA_FX_GAMING) {
-        /*
-         * Static image from CODE 0xCAFC: Esc, W A S D, and the arrow cluster.
-         *
-         * The hardcoded blue that used to be here was based on a misreading of
-         * the table -- three color planes of which only blue was non-zero.
-         * `0xCAFC` is actually a one-byte-per-key MASK with no embedded color
-         * (see aula_fx.c). The color therefore comes from the color mode, just
-         * like every other effect; blue remains available as mode 2.
-         */
-        if (aula_fx_gaming(regen_col) & (uint8_t)(1u << regen_row)) {
-            fx_color(fx_phase192, rgb);
-            aula_rgb_set(regen_row, regen_col, led_scale(rgb[0], gain), led_scale(rgb[1], gain), led_scale(rgb[2], gain));
-        } else {
+    } else if (user_settings.led_effect == AULA_FX_TESLA) {
+        /* Tesla Coil / Lightning Arc: completely off at idle; electric
+         * white-cyan bolts crackle between consecutive keypresses. */
+        const uint8_t val = spark_val[regen_col][regen_row];
+        if (val == 0u) {
             aula_rgb_set(regen_row, regen_col, 0, 0, 0);
-        }
-    } else if (user_settings.led_effect == AULA_FX_SHIMMER) {
-        /*
-         * Shimmer -- factory effect 6, engine `0x60C9`, transcribed.
-         *
-         * Each key carries its own phase, seeded by `0xA791` from one of two
-         * tables depending on the color mode, and advances by one step per
-         * frame via `0xEDA2(phase, 0xC0 or 0x60)`. Since all keys advance by
-         * the same step, the current phase equals `seed + frame_counter`: no
-         * state to maintain, using the same trick as the wave.
-         *
-         * In rainbow mode the phase indexes the color wheel modulo 192; in
-         * fixed-color mode it indexes the breathing ramp modulo 96, and the
-         * fixed color is scaled by that ramp. The factory engine does both of
-         * these things, with those exact moduli.
-         *
-         * `led_phase` advances by `led_speeds[speed]` rather than by one: that
-         * is this port's design choice, explained above, and applied here just
-         * like on the wave.
-         */
-        if (user_settings.ul_effect == AULA_FX_COLOR_WHEEL) {
-            const uint16_t p = (uint16_t)aula_fx_shimmer_phase(regen_col, regen_row, 1) + fx_phase192;
-
-            aula_rgb_wheel((uint8_t)(p % AULA_RGB_WHEEL_SIZE), rgb);
-            aula_rgb_set(regen_row, regen_col, led_scale(rgb[0], gain), led_scale(rgb[1], gain), led_scale(rgb[2], gain));
         } else {
-            const uint16_t p = (uint16_t)aula_fx_shimmer_phase(regen_col, regen_row, 0) + fx_phase192;
-            const uint8_t  k = aula_fx_breath((uint8_t)(p % AULA_FX_BREATH_SIZE));
-
-            aula_fx_color(user_settings.ul_effect, rgb);
-            aula_rgb_set(regen_row, regen_col, led_scale(led_scale(rgb[0], k), gain), led_scale(led_scale(rgb[1], k), gain), led_scale(led_scale(rgb[2], k), gain));
+            uint8_t r, g, b;
+            /* Subtle electrical crackle shimmer on live bolts. */
+            const uint8_t v = (val > 90u && (aula_fx_rand() & 0x07u) == 0u) ? (uint8_t)(val >> 1) : val;
+            if (v > 170u) {
+                r = v;
+                g = 255u;
+                b = 255u;
+            } else if (v > 63u) {
+                r = (uint8_t)(v >> 2);
+                g = v;
+                b = 255u;
+            } else {
+                r = v;
+                g = (uint8_t)(v >> 1);
+                b = (uint8_t)(v << 2);
+            }
+            aula_rgb_set(regen_row, regen_col, led_scale(r, gain), led_scale(g, gain), led_scale(b, gain));
+            if (spark_decay_due) {
+                const uint8_t decay             = spark_decay_lake[user_settings.led_speed];
+                spark_val[regen_col][regen_row] = (val > decay) ? (uint8_t)(val - decay) : 0u;
+            }
+        }
+    } else if (user_settings.led_effect == AULA_FX_SAND) {
+        const uint8_t val = spark_val[regen_col][regen_row];
+        if (val == 0u) {
+            aula_rgb_set(regen_row, regen_col, 0, 0, 0);
+        } else {
+            const uint8_t k = led_scale(val, gain);
+            fx_color(spark_hue[regen_col][regen_row], rgb);
+            aula_rgb_set(regen_row, regen_col, led_scale(rgb[0], k), led_scale(rgb[1], k), led_scale(rgb[2], k));
         }
     } else if (user_settings.led_effect == (uint8_t)FX_SOLID) {
         /*
@@ -1319,15 +1460,43 @@ advance:
                 bat_show_sweeps--;
             }
             pair_blink_cnt++;
-            if (flourish_step != 0) {
-                if (++flourish_step > (uint8_t)(LED_COLS * 2u)) {
-                    flourish_step = 0;
-                }
-            }
 #endif
             /* Phase advances INSIDE the frame gate, as in the factory firmware:
              * factory rendering is gated on `tick >= period`. */
             spark_decay_due = fx_frame_advance();
+
+            /* Screensaver idle timer (~37.9 ms/sweep -> 60 s at 1,583 sweeps). */
+            if (!effect_lit() || confirm_step != 0u
+#ifdef RF_EUART0
+                || bat_show_sweeps != 0u
+#endif
+#ifndef NO_AUTOTYPE
+                || aula_macro_active()
+#endif
+#ifdef SIGNALRGB_ENABLE
+                || direct_active
+#endif
+            ) {
+                ss_idle_sweeps = 0u;
+                ss_fade        = 0u;
+            } else if (ss_idle_sweeps < SS_IDLE_SWEEPS) {
+                ss_idle_sweeps++;
+            } else {
+                if (ss_fade < 250u) {
+                    ss_fade = (uint8_t)(ss_fade + 5u);
+                } else {
+                    ss_fade = 255u;
+                }
+                if (++ss_tick >= SS_STEP_SWEEPS) {
+                    ss_tick = 0u;
+                    if (++ss_sub >= 8u) {
+                        ss_sub = 0u;
+                        if (++ss_x >= SS_LOOP_COLS) {
+                            ss_x = 0u;
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -1376,6 +1545,12 @@ static void led_react_poll(void)
         if (fresh & (uint8_t)(1u << row)) {
             if (user_settings.led_effect == AULA_FX_LAKE) {
                 lake_drop(col, row, fx_phase192);
+            } else if (user_settings.led_effect == AULA_FX_TIDE) {
+                tide_splash(col, row);
+            } else if (user_settings.led_effect == AULA_FX_TESLA) {
+                tesla_strike(col, row);
+            } else if (user_settings.led_effect == AULA_FX_SAND) {
+                sand_drop(col, row);
             } else {
                 spark_hue[col][row] = fx_phase192;
                 spark_val[col][row] = 255;
@@ -1444,7 +1619,10 @@ void indicators_render(void)
     }
 #    endif
 
-    if (user_settings.led_effect == AULA_FX_REACTIVE || user_settings.led_effect == AULA_FX_LAKE) {
+    if (matrix_get_col(react_col) != 0u) {
+        indicators_note_activity();
+    }
+    if (user_settings.led_effect == AULA_FX_REACTIVE || user_settings.led_effect == AULA_FX_LAKE || user_settings.led_effect == AULA_FX_TIDE || user_settings.led_effect == AULA_FX_TESLA || user_settings.led_effect == AULA_FX_SAND) {
         led_react_poll();
     }
     if (++react_col >= LED_COLS) {
@@ -1462,13 +1640,7 @@ void indicators_render(void)
     }
 
 #    ifdef RF_EUART0
-    if (keyboard_state.rf_link != prev_link_fx) {
-        if (prev_link_fx != 0xFF) {
-            flourish_step = 1;
-        }
-        prev_link_fx = keyboard_state.rf_link;
-    }
-    const bool active = caps_on || aula_status_lit() || confirm_step != 0 || bat_show_sweeps || flourish_step != 0 || (rf_bt_pair_slot != 0 && user_settings.battery_indicator_on != 0) || effect_lit()
+    const bool active = caps_on || aula_status_lit() || confirm_step != 0 || bat_show_sweeps || (rf_bt_pair_slot != 0 && user_settings.battery_indicator_on != 0) || effect_lit()
 #        ifndef NO_AUTOTYPE
                         || aula_macro_active()
 #        endif
@@ -1521,18 +1693,15 @@ bool indicators_update_step(keyboard_state_t *keyboard, uint8_t current_step)
     }
 #    endif
 
-    if (user_settings.led_effect == AULA_FX_REACTIVE || user_settings.led_effect == AULA_FX_LAKE) {
+    if (user_matrix_pressed(led_col) != 0u) {
+        indicators_note_activity();
+    }
+    if (user_settings.led_effect == AULA_FX_REACTIVE || user_settings.led_effect == AULA_FX_LAKE || user_settings.led_effect == AULA_FX_TIDE || user_settings.led_effect == AULA_FX_TESLA || user_settings.led_effect == AULA_FX_SAND) {
         led_react_poll();
     }
 
 #    ifdef RF_EUART0
-    if (keyboard->rf_link != prev_link_fx) {
-        if (prev_link_fx != 0xFF) {
-            flourish_step = 1;
-        }
-        prev_link_fx = keyboard->rf_link;
-    }
-    if (caps_on || aula_status_lit() || confirm_step != 0 || bat_show_sweeps || flourish_step != 0 || (rf_bt_pair_slot != 0 && user_settings.battery_indicator_on != 0) || effect_lit()
+    if (caps_on || aula_status_lit() || confirm_step != 0 || bat_show_sweeps || (rf_bt_pair_slot != 0 && user_settings.battery_indicator_on != 0) || effect_lit()
 #        ifndef NO_AUTOTYPE
         || aula_macro_active()
 #        endif
@@ -1594,7 +1763,7 @@ void indicators_apply_defaults(void)
 #ifdef RGB_DEFAULT_OFF
     user_settings.led_effect = AULA_FX_OFF; /* meson -Drgb_default_off=true */
 #else
-    user_settings.led_effect = AULA_FX_LAKE; /* requested as default */
+    user_settings.led_effect = AULA_FX_TESLA; /* default: Tesla Coil / Lightning Arc */
 #endif
     user_settings.led_brightness       = LED_BRIGHTNESS_DEFAULT;
     user_settings.led_speed            = LED_SPEED_DEFAULT;
@@ -1608,7 +1777,7 @@ void indicators_apply_defaults(void)
 void indicators_validate_settings(void)
 {
     if (user_settings.led_effect > AULA_FX_OFF) {
-        user_settings.led_effect = AULA_FX_LAKE;
+        user_settings.led_effect = AULA_FX_TESLA;
     }
     if (user_settings.led_brightness >= LED_BRIGHTNESS_LEVELS) {
         user_settings.led_brightness = LED_BRIGHTNESS_DEFAULT;
@@ -1647,6 +1816,7 @@ void indicators_init(void)
 #endif
 
     fx_reset();
+    indicators_note_activity();
     aula_rgb_clear();
 }
 
@@ -1665,6 +1835,10 @@ void indicators_start(void)
 
 void indicators_toggle_direction(void)
 {
+    if (user_settings.led_effect == AULA_FX_SAND) {
+        sand_avalanche = 1u; /* shake / manual avalanche clear */
+        return;
+    }
     user_settings.ul_brightness = user_settings.ul_brightness ? 0 : 1;
     settings_mark_dirty();
 }

@@ -161,7 +161,7 @@ def main():
             ids += page
             cur = page[-1]
         # Off (0) is never listed (vial-qmk pages ids > 0; the GUI adds Off itself).
-        good &= check(len(ids) == 29 and 1 in ids and ids == sorted(ids) and 0 not in ids,
+        good &= check(len(ids) == 20 and 1 in ids and ids == sorted(ids) and 0 not in ids,
                       'VialRGB effects ({}): {}'.format(len(ids), ids))
         r = d.xfer(0x08, 0x43)
         nleds = r[2] | (r[3] << 8)

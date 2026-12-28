@@ -67,19 +67,16 @@ EFFECTS: dict[str, tuple[int, int]] = {
     "off": (0, 0),
     "direct": (1, 1),
     "solid": (2, 13),
-    "gaming": (3, 22),
     "vertical_wave": (4, 15),
     "horizontal_wave": (5, 14),
-    "shimmer": (6, 26),
-    "vertical_rainbow": (7, 16),
-    "key_wave": (10, 28),
     "radial": (12, 17),
+    "tide": (28, 28),
     "rain": (30, 24),
     "reactive": (31, 32),
-    "ripple": (41, 39),
+    "tesla": (37, 37),
     "lake": (42, 40),
     "twinkle": (43, 25),
-    "snake": (44, 23),
+    "sand": (44, 44),
 }
 
 EFFECT_ID_TO_INFO: dict[int, tuple[str, bool]] = {}
@@ -152,11 +149,9 @@ MOD5 = {
 }
 
 AULA_CUSTOM_NAMES = [
-    "FX_NEXT", "FX_PREV", "BRI_UP", "BRI_DN", "SPD_UP", "SPD_DN",
     "CLR_NEXT", "DIR_TOG", "LNK_BT1", "LNK_BT2", "LNK_BT3", "RF_PAIR",
-    "RF_DIAG", "MACRO_TG", "BAT_SHOW", "WIN_LOCK", "WASD_SWAP", "OS_WIN",
-    "OS_ANDROID", "OS_MAC", "OS_IOS", "FACTORY_RST", "IND_STATUS",
-    "IND_CAPS", "IND_CHARGE",
+    "BAT_SHOW", "WIN_LOCK", "WASD_SWAP", "OS_WIN", "OS_MAC",
+    "FACTORY_RST", "IND_STATUS", "IND_CAPS", "IND_CHARGE",
 ]
 
 # Basic + common QMK + Vial legacy (.vil) + AULA F75 custom keycodes (src/smk/keycodes.h & kbdef.h).
@@ -351,16 +346,16 @@ KEYCODES: dict[str, int] = {
     "QK_AREP": 0x7C7A, "QK_ALT_REPEAT_KEY": 0x7C7A,
     "QK_LLCK": 0x7C7B, "QK_LAYER_LOCK": 0x7C7B,
     "RGB_TOG": 0x7820, "RM_TOGG": 0x7820,
-    "RGB_MOD": 0x7821, "RGB_MODE_FORWARD": 0x7821, "RM_NEXT": 0x7821,
-    "RGB_RMOD": 0x7822, "RGB_MODE_REVERSE": 0x7822, "RM_PREV": 0x7822,
+    "RGB_MOD": 0x7821, "RGB_MODE_FORWARD": 0x7821, "RM_NEXT": 0x7821, "FX_NEXT": 0x7821,
+    "RGB_RMOD": 0x7822, "RGB_MODE_REVERSE": 0x7822, "RM_PREV": 0x7822, "FX_PREV": 0x7822,
     "RGB_HUI": 0x7823, "RM_HUEU": 0x7823,
     "RGB_HUD": 0x7824, "RM_HUED": 0x7824,
     "RGB_SAI": 0x7825, "RM_SATU": 0x7825,
     "RGB_SAD": 0x7826, "RM_SATD": 0x7826,
-    "RGB_VAI": 0x7827, "RM_VALU": 0x7827,
-    "RGB_VAD": 0x7828, "RM_VALD": 0x7828,
-    "RGB_SPI": 0x7829, "RM_SPDU": 0x7829,
-    "RGB_SPD": 0x782A, "RM_SPDD": 0x782A,
+    "RGB_VAI": 0x7827, "RM_VALU": 0x7827, "BRI_UP": 0x7827,
+    "RGB_VAD": 0x7828, "RM_VALD": 0x7828, "BRI_DN": 0x7828,
+    "RGB_SPI": 0x7829, "RM_SPDU": 0x7829, "SPD_UP": 0x7829,
+    "RGB_SPD": 0x782A, "RM_SPDD": 0x782A, "SPD_DN": 0x782A,
 }
 
 # AULA F75 custom keycodes: SAFE_RANGE = QK_KB = 0x7E00 (src/smk/keycodes.h & Vial protocol 6)
@@ -369,6 +364,10 @@ for _i, _cname in enumerate(AULA_CUSTOM_NAMES):
     KEYCODES[f"QK_KB_{_i}"] = QK_KB_BASE + _i
     KEYCODES[f"USER{_i:02d}"] = QK_KB_BASE + _i
     KEYCODES[f"QK_USER_{_i}"] = QK_USER_BASE + _i
+
+# Legacy aliases for removed duplicate OS keycodes
+KEYCODES["OS_ANDROID"] = KEYCODES["OS_WIN"]
+KEYCODES["OS_IOS"] = KEYCODES["OS_MAC"]
 
 CODE_TO_NAME: dict[int, str] = {}
 for _k, _v in KEYCODES.items():

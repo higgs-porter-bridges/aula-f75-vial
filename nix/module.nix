@@ -228,19 +228,16 @@ in
               "off"
               "direct"
               "solid"
-              "gaming"
               "vertical_wave"
               "horizontal_wave"
-              "shimmer"
-              "vertical_rainbow"
-              "key_wave"
               "radial"
+              "tide"
               "rain"
               "reactive"
-              "ripple"
+              "tesla"
               "lake"
               "twinkle"
-              "snake"
+              "sand"
             ]) (lib.types.ints.between 0 65535)
           );
           default = null;

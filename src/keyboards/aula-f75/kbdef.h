@@ -177,14 +177,8 @@ uint8_t user_matrix_pressed(uint8_t col);
  * ------------------------------------------------------------------------- */
 
 enum custom_keycodes {
-    FX_NEXT = SAFE_RANGE, /* next RGB effect */
-    FX_PREV,              /* previous RGB effect */
-    BRI_UP,               /* brightness + */
-    BRI_DN,               /* brightness - */
-    SPD_UP,               /* speed + */
-    SPD_DN,               /* speed - */
-    CLR_NEXT,             /* next color: 0-6 fixed, 7 rainbow */
-    DIR_TOG,              /* scroll direction: factory bit 0x23 */
+    CLR_NEXT = SAFE_RANGE, /* next color: 0-6 fixed, 7 rainbow */
+    DIR_TOG,               /* scroll direction: factory bit 0x23 */
 
     /*
      * Bluetooth slots. The transport itself comes from the slide switch, not
@@ -199,52 +193,29 @@ enum custom_keycodes {
 
     /*
      * Pairing restart, on `Fn + \`` -- the position of the factory shortcut
-     * (key 0x08 of dispatcher 0x4136, arm 0x426A).
-     *
-     * DELIBERATE DIVERGENCE: the factory arm requires the 2.4 GHz transport
-     * and therefore only re-pairs the dongle. Here the command is sent with
-     * `rf_link_slot()`, which returns the slot of the CURRENT transport: the
-     * same key re-pairs the dongle in 2.4 GHz mode and the active slot in
-     * Bluetooth mode. No-op in wired mode.
+     * (key 0x08 of dispatcher 0x4136, arm 0x426A). Re-pairs the dongle in
+     * 2.4 GHz mode and the active slot in Bluetooth mode. No-op in wired mode.
      */
     RF_PAIR,
 
     /*
-     * Radio diagnostic overlay on keys `1` to `0`. Wireless fails when the
-     * keyboard is on battery with USB unplugged: the HID console does not
-     * exist in that setup, whereas the LEDs do.
-     */
-    RF_DIAG,
-
-    /*
-     * "Auto-typing" mode, on `Fn + Space` AND `Fn + encoder press`.
-     * Types a random letter then deletes it with Backspace, every 1 s +/- 500 ms,
-     * until any key stops it. No factory equivalent. See `aula_macro.c`.
-     */
-    MACRO_TG,
-
-    /*
      * Battery level overlay on keys `1` to `0` (row 1, cols 1 to 10).
-     * Shows 1-10 keys in green/yellow/red for ~3 seconds on demand.
+     * Shows 1-10 keys in green/yellow/red while held.
      */
     BAT_SHOW,
 
     /*
      * Stock firmware shortcuts recovered from dispatcher 0x412C:
-     *   WIN_LOCK    0x01  Win key lock toggle
+     *   WIN_LOCK    0x01  Win key lock toggle (synced with MAGIC_NO_GUI)
      *   WASD_SWAP   0x1C  WASD <-> Arrow keys swap toggle
-     *   OS_WIN      0x18  Windows OS mode (standard Alt/Gui)
-     *   OS_ANDROID  0x19  Android OS mode (standard Alt/Gui)
-     *   OS_MAC      0x1A  Mac OS mode (swaps LAlt <-> LGui)
-     *   OS_IOS      0x1B  iOS OS mode (swaps LAlt <-> LGui)
-     *   FACTORY_RST 0x04  Reset settings, VIA keymap & macros (hold ~2s)
+     *   OS_WIN      0x18  Windows / Android OS mode (standard Alt/Gui)
+     *   OS_MAC      0x1A  Mac / iOS OS mode (swaps Alt <-> Gui)
+     *   FACTORY_RST 0x04  Reset settings, VIA keymap & macros (hold ~3s)
      */
     WIN_LOCK,
     WASD_SWAP,
     OS_WIN,
-    OS_ANDROID,
     OS_MAC,
-    OS_IOS,
     FACTORY_RST,
 
     /* Indicator toggles (the VIA custom menu has them too; Vial has no menu):
@@ -252,6 +223,15 @@ enum custom_keycodes {
     IND_STATUS,
     IND_CAPS,
     IND_CHARGE,
+
+#ifndef NO_RF_DIAG
+    /* Radio diagnostic overlay on keys `1` to `0` (optional build). */
+    RF_DIAG,
+#endif
+#ifndef NO_AUTOTYPE
+    /* "Auto-typing" keep-awake mode (optional non-Vial build). */
+    MACRO_TG,
+#endif
 
     KB_SAFE_RANGE,
 };

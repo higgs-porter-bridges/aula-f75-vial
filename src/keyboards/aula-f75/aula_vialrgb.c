@@ -36,15 +36,12 @@
 #    define FX_REACTIVE 4u
 #    define FX_RAIN     5u
 #    define FX_TWINKLE  6u
-#    define FX_SNAKE    7u
-#    define FX_RIPPLE   8u
-#    define FX_LAKE     9u
-#    define FX_KEYWAVE  10u
-#    define FX_VRAINBOW 11u
-#    define FX_GAMING   12u
-#    define FX_SHIMMER  13u
-#    define FX_OFF_     14u
-#    define FX_DIRECT   15u
+#    define FX_LAKE     7u
+#    define FX_TIDE     8u
+#    define FX_TESLA    9u
+#    define FX_SAND     10u
+#    define FX_OFF_     11u
+#    define FX_DIRECT   12u
 
 #    define RAINBOW 0x80u /* flag in the table: the rainbow variant */
 
@@ -56,33 +53,24 @@ static const __code uint8_t effects[][2] = {
     {1, FX_DIRECT}, /* DIRECT (OpenRGB / VialRGB)            */
 #    endif
     {2, FX_SOLID_},              /* SOLID_COLOR                           */
-    {3, FX_GAMING},              /* ALPHAS_MODS          Gaming (WASD)    */
     {4, FX_VWAVE},               /* GRADIENT_UP_DOWN     Vertical Wave    */
     {5, FX_HWAVE},               /* GRADIENT_LEFT_RIGHT  Horizontal Wave  */
-    {6, FX_SHIMMER},             /* BREATHING            Shimmer          */
-    {7, FX_VRAINBOW},            /* BAND_SAT             Vertical Rainbow */
-    {10, FX_KEYWAVE},            /* BAND_PINWHEEL_VAL    Key Wave         */
     {12, FX_RADIAL},             /* BAND_SPIRAL_VAL      Radial           */
     {13, FX_SOLID_ | RAINBOW},   /* CYCLE_ALL            Solid            */
     {14, FX_HWAVE | RAINBOW},    /* CYCLE_LEFT_RIGHT     Horizontal Wave  */
     {15, FX_VWAVE | RAINBOW},    /* CYCLE_UP_DOWN        Vertical Wave    */
-    {16, FX_VRAINBOW | RAINBOW}, /* RAINBOW_MOVING_CHEVRON Vert. Rainbow  */
     {17, FX_RADIAL | RAINBOW},   /* CYCLE_OUT_IN         Radial           */
-    {22, FX_GAMING | RAINBOW},   /* RAINBOW_BEACON       Gaming (WASD)    */
-    {23, FX_SNAKE | RAINBOW},    /* RAINBOW_PINWHEELS    Snake            */
     {24, FX_RAIN | RAINBOW},     /* RAINDROPS            Rain             */
     {25, FX_TWINKLE | RAINBOW},  /* JELLYBEAN_RAINDROPS  Twinkle          */
-    {26, FX_SHIMMER | RAINBOW},  /* HUE_BREATHING        Shimmer          */
-    {28, FX_KEYWAVE | RAINBOW},  /* HUE_WAVE             Key Wave         */
+    {28, FX_TIDE},               /* HUE_WAVE             Biolum. Tide     */
     {30, FX_RAIN},               /* DIGITAL_RAIN         Rain             */
     {31, FX_REACTIVE},           /* SOLID_REACTIVE_SIMPLE Reactive        */
     {32, FX_REACTIVE | RAINBOW}, /* SOLID_REACTIVE       Reactive         */
-    {39, FX_RIPPLE | RAINBOW},   /* SPLASH               Ripple           */
+    {37, FX_TESLA},              /* SOLID_REACTIVE_NEXUS Tesla Lightning  */
     {40, FX_LAKE | RAINBOW},     /* MULTISPLASH          Lake             */
-    {41, FX_RIPPLE},             /* SOLID_SPLASH         Ripple           */
     {42, FX_LAKE},               /* SOLID_MULTISPLASH    Lake             */
     {43, FX_TWINKLE},            /* PIXEL_RAIN           Twinkle          */
-    {44, FX_SNAKE},              /* PIXEL_FRACTAL        Snake            */
+    {44, FX_SAND},               /* PIXEL_FRACTAL        Gravity Sand     */
 };
 #    define EFFECTS ((uint8_t)(sizeof(effects) / sizeof(effects[0])))
 
@@ -251,7 +239,7 @@ static uint8_t current_id(void)
     }
 #    endif
     const uint8_t fx = user_settings.led_effect;
-    const uint8_t rb = (fx != FX_OFF_ && user_settings.ul_effect == AULA_FX_COLOR_WHEEL) ? RAINBOW : 0u;
+    const uint8_t rb = (fx < FX_TIDE && user_settings.ul_effect == AULA_FX_COLOR_WHEEL) ? RAINBOW : 0u;
     for (uint8_t i = 0; i < EFFECTS; i++) {
         if (effects[i][1] == (uint8_t)(fx | rb)) {
             return effects[i][0];
@@ -408,7 +396,7 @@ void vialrgb_set_value(__xdata uint8_t *data)
     hs()[1] = s;
     hs_to_rgb(h, s, aula_fx_custom);
     dynamic_vial_mark_dirty();
-    if (fx != 0xFFu && (fx & 0x7Fu) != FX_OFF_) {
+    if (fx != 0xFFu && (fx & 0x7Fu) < FX_TIDE) {
         const uint8_t mode = user_settings.ul_effect;
         if (fx & RAINBOW) {
             user_settings.ul_effect = AULA_FX_COLOR_WHEEL;

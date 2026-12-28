@@ -23,14 +23,17 @@ class TestCommon(unittest.TestCase):
 
 class TestConfigKeycodes(unittest.TestCase):
     def test_custom_keycodes_use_qk_kb_base(self) -> None:
-        self.assertEqual(config.parse_keycode("FX_NEXT"), 0x7E00)
-        self.assertEqual(config.parse_keycode("BAT_SHOW"), 0x7E0E)
-        self.assertEqual(config.parse_keycode("IND_CHARGE"), 0x7E18)
+        self.assertEqual(config.parse_keycode("CLR_NEXT"), 0x7E00)
+        self.assertEqual(config.parse_keycode("BAT_SHOW"), 0x7E06)
+        self.assertEqual(config.parse_keycode("IND_CHARGE"), 0x7E0E)
         self.assertEqual(config.parse_keycode("USER00"), 0x7E00)
-        self.assertEqual(config.parse_keycode("QK_KB_14"), 0x7E0E)
+        self.assertEqual(config.parse_keycode("QK_KB_6"), 0x7E06)
+        # Legacy aliases map to standard QMK RGB / consolidated OS keycodes
+        self.assertEqual(config.parse_keycode("FX_NEXT"), 0x7821)
+        self.assertEqual(config.parse_keycode("OS_ANDROID"), config.parse_keycode("OS_WIN"))
         # Round-trip both canonical QK_KB and legacy QK_USER codes to canonical names
-        self.assertEqual(config.format_keycode(0x7E0E), "BAT_SHOW")
-        self.assertEqual(config.format_keycode(0x7E4E), "BAT_SHOW")
+        self.assertEqual(config.format_keycode(0x7E06), "BAT_SHOW")
+        self.assertEqual(config.format_keycode(0x7E46), "BAT_SHOW")
 
     def test_vial_legacy_vil_aliases(self) -> None:
         cases = {

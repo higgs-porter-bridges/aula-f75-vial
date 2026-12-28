@@ -774,6 +774,11 @@ static void rf_frame_begin(uint8_t cmd)
 
 static bool rf_send_short(uint8_t cmd, uint8_t p0, uint8_t p1, uint8_t gate)
 {
+    /* Guard before touching tx_buf: otherwise a probe/control call while a
+     * prior frame is still streaming out via EUART0 ISR wipes tx_buf mid-burst. */
+    if (!rf_can_send(gate)) {
+        return false;
+    }
     rf_frame_begin(cmd);
     tx_buf[2] = p0;
     tx_buf[3] = p1;
@@ -831,6 +836,9 @@ static const __code char rf_name_bt5[RF_NAME_LEN] = {
 
 static bool rf_send_name(uint8_t profile, const __code char *name)
 {
+    if (!rf_can_send(RF_GATE_CTRL)) {
+        return false;
+    }
     rf_frame_begin(RF_CMD_NAME);
     tx_buf[2] = profile;
     tx_buf[3] = RF_NAME_LEN;

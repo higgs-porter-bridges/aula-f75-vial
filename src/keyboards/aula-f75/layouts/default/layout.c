@@ -121,14 +121,25 @@ const uint16_t keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
         KC_LCTL, KC_LGUI, KC_LALT,                            KC_SPC,                    FN,      KC_RCTL,          KC_LEFT, KC_DOWN, KC_RGHT
     ),
 
+#ifndef NO_AUTOTYPE
+#    define FN_MACRO MACRO_TG
+#else
+#    define FN_MACRO _______
+#endif
+#ifndef NO_RF_DIAG
+#    define FN_DIAG RF_DIAG
+#else
+#    define FN_DIAG _______
+#endif
+
     /* _FN */
     [_FN] = LAYOUT_75_ansi(
-        FACTORY_RST,      N_F1,    N_F2,    _______, _______, _______, _______, N_F7,    N_F8,    N_F9,    N_F10,   N_F11,   N_F12,   MACRO_TG,
+        FACTORY_RST,      N_F1,    N_F2,    _______, _______, _______, _______, N_F7,    N_F8,    N_F9,    N_F10,   N_F11,   N_F12,   FN_MACRO,
         RF_PAIR, LNK_BT1, LNK_BT2, LNK_BT3, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, KC_INS,
-        _______, OS_ANDROID, OS_WIN, OS_MAC, RF_DIAG, WASD_SWAP, _______, KC_PSCR, KC_SCRL, KC_PAUS, _______, BRI_DN,  BRI_UP,  _______, _______,
+        _______, _______, OS_WIN,  OS_MAC,  FN_DIAG, WASD_SWAP, _______, KC_PSCR, KC_SCRL, KC_PAUS, _______, RGB_VAD, RGB_VAI, _______, _______,
         _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______,          _______, _______,
-        _______, _______, _______, _______, _______, BAT_SHOW, _______, _______, FX_PREV, FX_NEXT, CLR_NEXT, DIR_TOG,        _______, KC_HOME,
-        _______, WIN_LOCK, _______,                           MACRO_TG,                  _______, _______,          SPD_DN,  _______, SPD_UP
+        _______, _______, _______, _______, _______, BAT_SHOW, _______, _______, RGB_MODE_REVERSE, RGB_MODE_FORWARD, CLR_NEXT, DIR_TOG, _______, KC_HOME,
+        _______, WIN_LOCK, _______,                           FN_MACRO,                  _______, _______,          RGB_SPD, _______, RGB_SPI
     ),
 
     [2] = LAYOUT_75_ansi(

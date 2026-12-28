@@ -5,36 +5,6 @@
   "lighting": "vialrgb",
   "customKeycodes": [
     {
-      "name": "FX_NEXT",
-      "title": "Next RGB Effect",
-      "shortName": "FX+"
-    },
-    {
-      "name": "FX_PREV",
-      "title": "Previous RGB Effect",
-      "shortName": "FX-"
-    },
-    {
-      "name": "BRI_UP",
-      "title": "RGB Brightness Up",
-      "shortName": "BRI+"
-    },
-    {
-      "name": "BRI_DN",
-      "title": "RGB Brightness Down",
-      "shortName": "BRI-"
-    },
-    {
-      "name": "SPD_UP",
-      "title": "RGB Speed Up",
-      "shortName": "SPD+"
-    },
-    {
-      "name": "SPD_DN",
-      "title": "RGB Speed Down",
-      "shortName": "SPD-"
-    },
-    {
       "name": "CLR_NEXT",
       "title": "Next RGB Color (0-6 Fixed, 7 Rainbow)",
       "shortName": "CLR+"
@@ -65,16 +35,6 @@
       "shortName": "PAIR"
     },
     {
-      "name": "RF_DIAG",
-      "title": "Toggle Wireless Diagnostic Overlay (Keys 1-0)",
-      "shortName": "DIAG"
-    },
-    {
-      "name": "MACRO_TG",
-      "title": "Toggle Auto-Typing Keep-Awake Macro",
-      "shortName": "AUTO"
-    },
-    {
       "name": "BAT_SHOW",
       "title": "Show Battery Level Overlay (Keys 1-0)",
       "shortName": "BAT"
@@ -91,27 +51,17 @@
     },
     {
       "name": "OS_WIN",
-      "title": "Switch to Windows Mode",
+      "title": "Switch to Windows / Android Mode",
       "shortName": "WIN"
     },
     {
-      "name": "OS_ANDROID",
-      "title": "Switch to Android Mode",
-      "shortName": "AND"
-    },
-    {
       "name": "OS_MAC",
-      "title": "Switch to Mac Mode (Swap Alt/Gui)",
+      "title": "Switch to Mac / iOS Mode (Swap Alt/Gui)",
       "shortName": "MAC"
     },
     {
-      "name": "OS_IOS",
-      "title": "Switch to iOS Mode (Swap Alt/Gui)",
-      "shortName": "IOS"
-    },
-    {
       "name": "FACTORY_RST",
-      "title": "Factory Reset (Hold 2s)",
+      "title": "Factory Reset (Hold 3s)",
       "shortName": "RESET"
     },
     {
