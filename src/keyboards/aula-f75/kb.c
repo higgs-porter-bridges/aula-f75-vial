@@ -56,7 +56,6 @@ extern void indicators_brightness_up(void);
 extern void indicators_brightness_down(void);
 extern void indicators_speed_up(void);
 extern void indicators_speed_down(void);
-extern void indicators_note_activity(void);
 
 /* QMK's RGB Matrix keycodes (QK_RGB_MATRIX_*), as Vial's Lighting keycodes. */
 #define RM_ON   0x7840u
@@ -127,8 +126,6 @@ static __xdata uint16_t factory_rst_start;
 bool kb_process_record(uint16_t keycode, bool key_pressed)
 {
     uint8_t slot;
-
-    indicators_note_activity();
 
     /* As long as auto-typing has not returned to idle, it swallows EVERYTHING:
      * this is what silences the key that stops it, and what prevents releasing

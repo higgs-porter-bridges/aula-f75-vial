@@ -1121,87 +1121,6 @@ void                     indicators_direct_clear(void);
 static __xdata uint8_t pair_blink_cnt;
 #endif
 
-/*
- * NixOS Floating Lambdas screensaver:
- * Triggers after 60 s (~1,583 full sweeps of ~37.9 ms) with no key/knob input
- * while effects are enabled (`effect_lit()`). Two large 5x6 NixOS lambda glyphs
- * (Ice Blue #7EBAE4 and Royal Blue #5277C3) glide smoothly left-to-right across
- * rows 0..4 with 8-step sub-pixel anti-aliasing and a ~1.9 s fade-in.
- */
-#define SS_IDLE_SWEEPS 1583u /* 60.0 s at ~37.9 ms/sweep */
-#define SS_LOOP_COLS   22u   /* virtual width (-6..+15): 2 lambdas spaced 11 cols apart */
-#define SS_STEP_SWEEPS 3u    /* ~114 ms per 1/8-col substep (~0.91 s/col) */
-
-/* 5-row x 6-col NixOS lambda bitmap (bit 0 = leftmost col, rows 0..4):
- *   r0: ##....  (0x03)
- *   r1: ..#...  (0x04)
- *   r2: ..#...  (0x04)
- *   r3: .#.#..  (0x0A)
- *   r4: #...##  (0x31)
- */
-static const __code uint8_t ss_lambda[5] = {0x03u, 0x04u, 0x04u, 0x0Au, 0x31u};
-
-static __xdata uint16_t ss_idle_sweeps;
-static __xdata uint8_t  ss_fade;
-static __xdata uint8_t  ss_tick;
-static __xdata uint8_t  ss_x;
-static __xdata uint8_t  ss_sub;
-
-void indicators_note_activity(void)
-{
-    ss_idle_sweeps = 0u;
-    ss_fade        = 0u;
-}
-
-static void ss_paint(uint8_t gain)
-{
-    if (regen_row >= 5u) {
-        aula_rgb_set(regen_row, regen_col, 0, 0, 0);
-        return;
-    }
-
-    const int8_t  scol = (int8_t)aula_fx_render_col(regen_col, regen_row);
-    const uint8_t mask = ss_lambda[regen_row];
-    uint8_t       cov  = 0u;
-    bool          alt  = false;
-
-    for (uint8_t i = 0u; i < 2u; i++) {
-        uint8_t lx = ss_x;
-        if (i != 0u) {
-            lx = (uint8_t)(lx + 11u);
-            if (lx >= SS_LOOP_COLS) {
-                lx = (uint8_t)(lx - SS_LOOP_COLS);
-            }
-        }
-        const int8_t dc = (int8_t)(scol - ((int8_t)lx - 6));
-        uint8_t      c  = 0u;
-        if (dc >= 0 && dc < 6 && (mask & (uint8_t)(1u << dc))) {
-            c = (uint8_t)(8u - ss_sub);
-        }
-        if (dc >= 1 && dc < 7 && (mask & (uint8_t)(1u << (dc - 1)))) {
-            c = (uint8_t)(c + ss_sub);
-        }
-        if (c > cov) {
-            cov = c;
-            alt = (i != 0u);
-        }
-    }
-
-    if (cov == 0u) {
-        aula_rgb_set(regen_row, regen_col, 0, 0, 0);
-        return;
-    }
-
-    uint8_t k = (cov >= 8u) ? ss_fade : (uint8_t)(((uint16_t)ss_fade * cov) >> 3);
-    k         = led_scale(k, gain);
-
-    /* NixOS signature blues: Ice Blue (#7EBAE4) & Royal Blue (#5277C3). */
-    const uint8_t r = alt ? 42u : 72u;
-    const uint8_t g = alt ? 96u : 196u;
-
-    aula_rgb_set(regen_row, regen_col, led_scale(r, k), led_scale(g, k), k);
-}
-
 static bool effect_lit(void)
 {
 #ifdef RF_EUART0
@@ -1308,8 +1227,6 @@ static void led_regen_one(void)
          * pass index 15 to `led_effect_index()`, whose enum stops at 3.
          */
         aula_rgb_set(regen_row, regen_col, 0, 0, 0);
-    } else if (ss_idle_sweeps >= SS_IDLE_SWEEPS) {
-        ss_paint(gain);
     } else if (user_settings.led_effect >= AULA_FX_REACTIVE && user_settings.led_effect <= AULA_FX_LAKE) {
         /*
          * Wavefront check for the lake effect: is this cell at the exact
@@ -1464,39 +1381,6 @@ advance:
             /* Phase advances INSIDE the frame gate, as in the factory firmware:
              * factory rendering is gated on `tick >= period`. */
             spark_decay_due = fx_frame_advance();
-
-            /* Screensaver idle timer (~37.9 ms/sweep -> 60 s at 1,583 sweeps). */
-            if (!effect_lit() || confirm_step != 0u
-#ifdef RF_EUART0
-                || bat_show_sweeps != 0u
-#endif
-#ifndef NO_AUTOTYPE
-                || aula_macro_active()
-#endif
-#ifdef SIGNALRGB_ENABLE
-                || direct_active
-#endif
-            ) {
-                ss_idle_sweeps = 0u;
-                ss_fade        = 0u;
-            } else if (ss_idle_sweeps < SS_IDLE_SWEEPS) {
-                ss_idle_sweeps++;
-            } else {
-                if (ss_fade < 250u) {
-                    ss_fade = (uint8_t)(ss_fade + 5u);
-                } else {
-                    ss_fade = 255u;
-                }
-                if (++ss_tick >= SS_STEP_SWEEPS) {
-                    ss_tick = 0u;
-                    if (++ss_sub >= 8u) {
-                        ss_sub = 0u;
-                        if (++ss_x >= SS_LOOP_COLS) {
-                            ss_x = 0u;
-                        }
-                    }
-                }
-            }
         }
     }
 }
@@ -1619,9 +1503,6 @@ void indicators_render(void)
     }
 #    endif
 
-    if (matrix_get_col(react_col) != 0u) {
-        indicators_note_activity();
-    }
     if (user_settings.led_effect == AULA_FX_REACTIVE || user_settings.led_effect == AULA_FX_LAKE || user_settings.led_effect == AULA_FX_TIDE || user_settings.led_effect == AULA_FX_TESLA || user_settings.led_effect == AULA_FX_SAND) {
         led_react_poll();
     }
@@ -1693,9 +1574,6 @@ bool indicators_update_step(keyboard_state_t *keyboard, uint8_t current_step)
     }
 #    endif
 
-    if (user_matrix_pressed(led_col) != 0u) {
-        indicators_note_activity();
-    }
     if (user_settings.led_effect == AULA_FX_REACTIVE || user_settings.led_effect == AULA_FX_LAKE || user_settings.led_effect == AULA_FX_TIDE || user_settings.led_effect == AULA_FX_TESLA || user_settings.led_effect == AULA_FX_SAND) {
         led_react_poll();
     }
@@ -1816,7 +1694,6 @@ void indicators_init(void)
 #endif
 
     fx_reset();
-    indicators_note_activity();
     aula_rgb_clear();
 }
 
